@@ -166,12 +166,17 @@ docker compose down
 docker compose down -v
 ```
 
+### Azure VM deployment
+
+See [DEPLOYMENT.md](DEPLOYMENT.md) for Terraform deployment of the three
+services on an existing VM, including database and backup requirements.
+
 ### Docker Production Notes
 
 - The backend image runs as a non-root user and exposes `/health` for container health checks.
 - The frontend image is a multi-stage Flutter web build served by non-root nginx on port `8080`.
 - `API_BASE_URL` is compiled into the Flutter web build. Rebuild the frontend image when the API URL changes.
-- Release-mode Flutter builds in this codebase require `API_BASE_URL` to be a full HTTPS URL and reject local origins. Keep that validation for production deploys.
+- Azure web builds use `/api` on the current HTTPS origin. For native releases supply a full HTTPS API URL.
 - Put TLS termination in front of the containers with your platform load balancer or reverse proxy.
 - Do not use the placeholder secrets from `.env.example` in production.
 

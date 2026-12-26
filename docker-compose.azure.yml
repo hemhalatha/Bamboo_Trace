@@ -10,49 +10,65 @@ services:
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
       APP_ENV: production
-      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?Set ALLOWED_ORIGINS in .env}
+      ALLOWED_ORIGINS: ${PUBLIC_ORIGIN:-https://bambootrace.indiasouthcentral.cloudapp.azure.com}
       ALLOWED_ORIGIN_REGEX: ${ALLOWED_ORIGIN_REGEX:-}
-      RUN_DB_STARTUP_TASKS: "false"
+      RUN_DB_STARTUP_TASKS: 'false'
       PORT: 8000
     ports:
-      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    - 127.0.0.1:8000:8000
     volumes:
-      - backend-uploads:/app/static/uploads
+    - backend-uploads:/app/static/uploads
     healthcheck:
       test:
-        [
-          "CMD",
-          "python",
-          "-c",
-          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).read()",
-        ]
+      - CMD
+      - python
+      - -c
+      - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready',
+        timeout=3).read()
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 30s
-
+    depends_on:
+      db:
+        condition: service_healthy
   frontend:
+    image: ${COMPOSE_PROJECT_NAME}-frontend
     build:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        API_BASE_URL: ${API_BASE_URL:?Set API_BASE_URL in .env}
+        API_BASE_URL: /api
     restart: unless-stopped
     depends_on:
       backend:
         condition: service_healthy
     ports:
-      - "127.0.0.1:${FRONTEND_PORT:-8080}:8080"
+    - 127.0.0.1:8080:8080
     healthcheck:
       test:
-        [
-          "CMD-SHELL",
-          "wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1",
-        ]
+      - CMD-SHELL
+      - wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 10s
-
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: bambootrace
+      POSTGRES_USER: bambootrace_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+    - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U bambootrace_user -d bambootrace
+      interval: 10s
+      timeout: 5s
+      retries: 5
 volumes:
-  backend-uploads:
+  backend-uploads: null
+  postgres-data: null

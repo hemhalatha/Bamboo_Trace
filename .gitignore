@@ -25,3 +25,9 @@ frontend/.flutter-plugins
 frontend/.flutter-plugins-dependencies
 *.db
 *.db-journal
+
+.terraform/
+*.tfstate*
+*.tfvars
+*.tfvars.json
+*.tfplan

@@ -2,7 +2,9 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 import logging
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -102,6 +104,17 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "OK", "message": "BambooTrace API is running"}
+
+
+@app.get("/ready")
+def ready() -> dict[str, str]:
+    """Verify the application can read its schema without returning user data."""
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT id FROM users LIMIT 0"))
+    except SQLAlchemyError:
+        raise HTTPException(status_code=503, detail="Database unavailable") from None
+    return {"status": "OK"}
 
 
 app.include_router(auth.router)

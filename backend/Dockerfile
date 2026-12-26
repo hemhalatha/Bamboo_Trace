@@ -1,4 +1,4 @@
-FROM python:3.12-slim AS dependencies
+FROM python:3.12-slim-bookworm AS dependencies
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
@@ -10,7 +10,7 @@ RUN python -m venv /opt/venv \
     && /opt/venv/bin/python -m pip install --no-cache-dir --upgrade pip \
     && /opt/venv/bin/python -m pip install --no-cache-dir -r requirements.txt
 
-FROM python:3.12-slim AS runtime
+FROM python:3.12-slim-bookworm AS runtime
 
 ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -28,7 +28,6 @@ RUN addgroup --system app \
 
 COPY --from=dependencies /opt/venv /opt/venv
 COPY --chown=app:app app ./app
-COPY --chown=app:app static ./static
 
 RUN mkdir -p /app/static/uploads \
     && chown -R app:app /app/static
