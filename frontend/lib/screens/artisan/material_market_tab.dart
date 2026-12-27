@@ -44,13 +44,16 @@ class _MaterialMarketTabState extends State<MaterialMarketTab> {
                   return Center(child: CircularProgressIndicator());
                 }
                 if (snapshot.hasError) {
-                  return Center(child: Text(friendlyErrorMessage(snapshot.error)));
+                  return Center(
+                    child: Text(friendlyErrorMessage(snapshot.error)),
+                  );
                 }
                 final batches = snapshot.data ?? [];
                 if (batches.isEmpty) {
                   return Center(child: Text('No material listings'));
                 }
                 return ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                   itemCount: batches.length,
                   itemBuilder: (context, index) {
                     final batch = batches[index];
@@ -68,11 +71,14 @@ class _MaterialMarketTabState extends State<MaterialMarketTab> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            RemoteImage(
-                              imageUrl: batch['imageUrl']?.toString(),
-                              height: 140,
-                              width: double.infinity,
-                              icon: Icons.grass,
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: RemoteImage(
+                                imageUrl: batch['imageUrl']?.toString(),
+                                height: 100,
+                                width: 140,
+                                icon: Icons.grass,
+                              ),
                             ),
                             SizedBox(height: 12),
                             Wrap(
@@ -97,6 +103,7 @@ class _MaterialMarketTabState extends State<MaterialMarketTab> {
                             ),
                             SizedBox(height: 8),
                             Text('Farmer: ${batch['farmerName'] ?? 'Unknown'}'),
+                            Text('Batch ID: ${batch['batchId']}'),
                             if (batch['price'] case final num price)
                               Text(batchUnitPrice(price, unit)),
                             Text(

@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../config/bamboo_types.dart';
 import '../../services/api_service.dart';
 import '../../utils/error_messages.dart';
+import '../../utils/ordered_batches.dart';
 import '../../utils/profile_completion_guard.dart';
 import '../../widgets/image_picker_field.dart';
 import '../../widgets/remote_image.dart';
@@ -127,6 +128,68 @@ class _AddProjectPageState extends State<AddProjectPage> {
     });
   }
 
+  Future<void> _selectOrderedBatch() async {
+    final orders = _apiService.getOrders();
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Choose an ordered batch'),
+        content: SizedBox(
+          width: 480,
+          height: 360,
+          child: FutureBuilder<List<Map<String, dynamic>>>(
+            future: orders,
+            builder: (context, snapshot) {
+              if (!snapshot.hasData) {
+                if (snapshot.hasError) {
+                  return Text(friendlyErrorMessage(snapshot.error));
+                }
+                return const Center(child: CircularProgressIndicator());
+              }
+              final batches = orderedBatches(snapshot.data!);
+              if (batches.isEmpty) {
+                return const Center(
+                  child: Text(
+                    'No material batches ordered yet. Order one from Material Market first.',
+                  ),
+                );
+              }
+              return ListView.builder(
+                shrinkWrap: true,
+                itemCount: batches.length,
+                itemBuilder: (context, index) {
+                  final order = batches[index];
+                  final batch = order['batch'] as Map;
+                  return ListTile(
+                    title: Text(batch['batchId'].toString()),
+                    subtitle: Text(
+                      '${displayBambooType(batch['type'])} · '
+                      '${order['quantity']} ${order['quantityUnit']} · '
+                      '${order['createdAt'].toString().split('T').first}',
+                    ),
+                    onTap: () => Navigator.pop(
+                      dialogContext,
+                      batch['batchId'].toString(),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && selected != null) {
+      _sourceDetailsController.text = selected;
+    }
+  }
+
   Future<void> _saveProduct() async {
     if (!_formKey.currentState!.validate()) return;
     final profileComplete = await ensureProfileComplete(
@@ -235,9 +298,7 @@ class _AddProjectPageState extends State<AddProjectPage> {
   Widget build(BuildContext context) {
     final existingImageUrl = widget.project?['imageUrl']?.toString();
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_isEditing ? 'Edit Product' : 'Add Product'),
-      ),
+      appBar: AppBar(title: Text(_isEditing ? 'Edit Product' : 'Add Product')),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) => Center(
@@ -286,7 +347,9 @@ class _AddProjectPageState extends State<AddProjectPage> {
                         prefixText: 'Rs. ',
                         border: OutlineInputBorder(),
                       ),
-                      keyboardType: TextInputType.numberWithOptions(decimal: true),
+                      keyboardType: TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
                       validator: (value) {
                         final price = double.tryParse(value?.trim() ?? '');
                         if (price == null) return 'Enter a valid price';
@@ -302,7 +365,10 @@ class _AddProjectPageState extends State<AddProjectPage> {
                     if (existingImageUrl != null &&
                         existingImageUrl.isNotEmpty &&
                         _selectedImageBytes == null) ...[
-                      Text('Current image', style: TextStyle(fontWeight: FontWeight.w600)),
+                      Text(
+                        'Current image',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
                       SizedBox(height: 8),
                       RemoteImage(
                         imageUrl: existingImageUrl,
@@ -334,10 +400,16 @@ class _AddProjectPageState extends State<AddProjectPage> {
                         border: OutlineInputBorder(),
                       ),
                       items: bambooTypeOptions
-                          .map((type) => DropdownMenuItem(value: type, child: Text(type)))
+                          .map(
+                            (type) => DropdownMenuItem(
+                              value: type,
+                              child: Text(type),
+                            ),
+                          )
                           .toList(),
                       onChanged: (value) {
-                        if (value != null) setState(() => _selectedBambooType = value);
+                        if (value != null)
+                          setState(() => _selectedBambooType = value);
                       },
                     ),
                     SizedBox(height: 16),
@@ -349,26 +421,48 @@ class _AddProjectPageState extends State<AddProjectPage> {
                       ),
                       items: materialSourceOptions
                           .map(
-                            (source) =>
-                                DropdownMenuItem(value: source, child: Text(source)),
+                            (source) => DropdownMenuItem(
+                              value: source,
+                              child: Text(source),
+                            ),
                           )
                           .toList(),
                       onChanged: (value) {
                         if (value != null) {
-                          setState(() => _selectedMaterialSource = value);
+                          setState(() {
+                            if (value != _selectedMaterialSource) {
+                              _sourceDetailsController.clear();
+                            }
+                            _selectedMaterialSource = value;
+                          });
                         }
                       },
                     ),
                     SizedBox(height: 16),
-                    TextFormField(
-                      controller: _sourceDetailsController,
-                      decoration: InputDecoration(
-                        labelText: _selectedMaterialSource == 'BambooTrace Batch'
-                            ? 'Batch ID or source details (optional)'
-                            : 'Source details (optional)',
-                        border: OutlineInputBorder(),
+                    if (_selectedMaterialSource == 'BambooTrace Batch')
+                      TextFormField(
+                        controller: _sourceDetailsController,
+                        readOnly: true,
+                        onTap: _selectOrderedBatch,
+                        decoration: InputDecoration(
+                          labelText: 'Ordered batch ID',
+                          hintText: 'Select a batch you ordered',
+                          border: const OutlineInputBorder(),
+                          suffixIcon: IconButton(
+                            tooltip: 'Choose ordered batch',
+                            icon: const Icon(Icons.arrow_drop_down),
+                            onPressed: _selectOrderedBatch,
+                          ),
+                        ),
+                      )
+                    else
+                      TextFormField(
+                        controller: _sourceDetailsController,
+                        decoration: const InputDecoration(
+                          labelText: 'Source details (optional)',
+                          border: OutlineInputBorder(),
+                        ),
                       ),
-                    ),
                     SizedBox(height: 16),
                     _sectionHeading(
                       'Listing status',
@@ -390,7 +484,8 @@ class _AddProjectPageState extends State<AddProjectPage> {
                             )
                             .toList(),
                         onChanged: (value) {
-                          if (value != null) setState(() => _selectedStatus = value);
+                          if (value != null)
+                            setState(() => _selectedStatus = value);
                         },
                       )
                     else
