@@ -8,7 +8,8 @@ RUN flutter pub get
 COPY . .
 ARG API_BASE_URL
 RUN test -n "$API_BASE_URL" \
-    && flutter build web --release --dart-define=API_BASE_URL="$API_BASE_URL"
+    && flutter build web --release --dart-define=API_BASE_URL="$API_BASE_URL" \
+    && sh version_web.sh build/web
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
 

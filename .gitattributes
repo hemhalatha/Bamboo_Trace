@@ -1,2 +1,3 @@
 scripts/*.sh text eol=lf
+frontend/**/*.sh text eol=lf
 terraform/*.tf text eol=lf

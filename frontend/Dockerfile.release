@@ -1,4 +1,10 @@
+FROM nginxinc/nginx-unprivileged:1.27-alpine AS assets
+USER root
+COPY web/ /tmp/release/web/
+COPY version_web.sh /tmp/release/
+RUN sh /tmp/release/version_web.sh /tmp/release/web
+
 FROM nginxinc/nginx-unprivileged:1.27-alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY web/ /usr/share/nginx/html/
+COPY --from=assets /tmp/release/web/ /usr/share/nginx/html/
 EXPOSE 8080

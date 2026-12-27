@@ -82,10 +82,15 @@ Destroying Terraform state does not remove the running stack or its volumes.
 
 ## Verification and recovery
 
+Use https://bambootrace.indiasouthcentral.cloudapp.azure.com/ on the current VM.
+The TLS certificate covers the hostname only. An HTTPS request to the numeric
+IP can fail certificate verification before Nginx can redirect it.
 Check https://your-domain/api/ready for an OK status and test login, catalog,
 and image upload. The readiness probe checks read access to the users table.
 The /api/health route only checks API liveness. Web builds resolve /api against
-the browser origin. Clear site data once if an older cached build persists.
+the browser origin. Both web images give the Flutter loader and main script
+content-based filenames so browsers cannot reuse a previous API target.
+Run `sh frontend/test/version_web_test.sh` to check this behavior.
 
 On the VM, use docker compose -f docker-compose.azure.yml ps and inspect service
 logs privately if an apply fails. There is no automatic rollback. Revert the

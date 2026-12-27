@@ -19,7 +19,7 @@ if [[ -f "$artifact" ]]; then
     trap 'rm -rf -- "$stage"' EXIT
     tar -xzf "$artifact" -C "$stage" --no-same-owner
     test -s "$stage/web/main.dart.js"
-    cp frontend/nginx.conf "$stage/"
+    cp frontend/nginx.conf frontend/version_web.sh "$stage/"
     image=$(compose config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["frontend"]["image"])')
     docker build -f frontend/Dockerfile.release -t "$image" "$stage"
     compose build backend
@@ -54,7 +54,7 @@ compose up -d --no-build --force-recreate --wait --wait-timeout 240 db backend f
 probe() {
     curl --fail --silent --show-error --max-time 10 "$1" | grep -F "$2" >/dev/null
 }
-probe http://127.0.0.1:8080/ flutter_bootstrap.js
+probe http://127.0.0.1:8080/ 'src="flutter_bootstrap.'
 probe http://127.0.0.1:8080/api/ready '"status":"OK"'
 probe http://127.0.0.1:8000/ready '"status":"OK"'
 echo "BambooTrace frontend, API and PostgreSQL are ready."
