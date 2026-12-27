@@ -1,255 +1,167 @@
 # BambooTrace
 
-**[Open BambooTrace](https://bambootrace.indiasouthcentral.cloudapp.azure.com/)**
+BambooTrace tracks bamboo from a farmer’s batch to an artisan’s finished product. Farmers, artisans, and customers can follow orders and verify handovers with a one-time password (OTP).
 
-BambooTrace is a full-stack supply chain platform that tracks bamboo from sourcing to finished products, connecting batch records, inventory, and orders through verified handovers to ensure transparent sourcing and end-to-end traceability.
+**[Open BambooTrace ↗](https://bambootrace.indiasouthcentral.cloudapp.azure.com/)** · [Quick start](#quick-start) · [API reference](#api-reference) · [Testing](#testing) · [Azure deployment](DEPLOYMENT.md)
 
-## Tech Stack
+## How it works
 
-- Frontend: Flutter / Dart
-- Backend: Python FastAPI served by Uvicorn
-- Database: PostgreSQL through SQLAlchemy
-- Authentication: App-managed JWT auth
-- File uploads: FastAPI static uploads under `backend/static/uploads`
+| Role | What you can do |
+| --- | --- |
+| Farmer | List bamboo batches, update availability, and manage material orders from artisans. |
+| Artisan | Source bamboo, link products to batches, and respond to custom requests. |
+| Customer | Browse products, request custom work, and track orders through handover. |
 
-## Repository Structure
+For example, a farmer lists a batch of bamboo. An artisan orders material from that batch and links it to a new product listing. A customer can then follow the product’s history and confirm receipt with an OTP.
 
-```text
-backend/   Python FastAPI API, SQLAlchemy models, routers, tests
-frontend/  Flutter app
+## Quick start
+
+Use **Git** and **Docker Compose v2** to run the full stack locally. The commands below start from a new checkout and use PowerShell.
+
+### 1. Clone the repository
+
+```powershell
+git clone https://github.com/hemhalatha/Bamboo_Trace.git
+cd Bamboo_Trace
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Important backend files:
+If you already have a checkout, keep your existing `.env` and review the settings below.
 
-- `backend/app/main.py` - FastAPI app entrypoint
-- `backend/app/core/config.py` - environment validation and CORS settings
-- `backend/app/core/database.py` - SQLAlchemy engine/session and startup schema helpers
-- `backend/app/models.py` - database models
-- `backend/app/schemas.py` - request/response schemas
-- `backend/app/routers/` - API routers
-- `backend/requirements.txt` - Python dependencies
+### 2. Configure local services
 
-Important frontend files:
+Edit the root `.env` before the first build. Keep the default database name and user for the example below.
 
-- `frontend/lib/main.dart` - Flutter entrypoint
-- `frontend/lib/config/app_config.dart` - API base URL configuration
-- `frontend/lib/services/api_service.dart` - API client
-- `frontend/lib/services/auth_service.dart` - auth/session state
-- `frontend/lib/screens/` - role-based screens
+| Variable | Local value |
+| --- | --- |
+| `API_BASE_URL` | `/api` so the browser sends requests through Nginx |
+| `POSTGRES_PASSWORD` | A unique password for the local database |
+| `DATABASE_URL` | `postgresql://bambootrace:<encoded-password>@db:5432/bambootrace` |
+| `JWT_SECRET_KEY` | A separate random secret of at least 32 characters |
+| `ALLOWED_ORIGINS` | `http://localhost:8080` |
+| `APP_ENV` | `development` |
+| `RUN_DB_STARTUP_TASKS` | `true` for local schema setup |
 
-## Backend Setup
+Replace `<encoded-password>` with the URL-encoded form of `POSTGRES_PASSWORD`. Keep the raw password in `POSTGRES_PASSWORD`. Never commit populated environment files.
 
-From the repository root:
+### 3. Start and verify
+
+```powershell
+docker compose config --quiet
+docker compose up --build -d
+docker compose ps
+```
+
+| Service | Local address | What to expect |
+| --- | --- | --- |
+| Flutter web | [localhost:8080](http://localhost:8080/) | Sign-in screen |
+| Readiness | [localhost:8080/api/ready](http://localhost:8080/api/ready) | `{"status":"OK"}` when FastAPI can query the users table |
+| FastAPI | [localhost:8000/docs](http://localhost:8000/docs) | Interactive API documentation |
+| PostgreSQL | `localhost:5432` | Database connection from the host |
+
+If startup fails, run `docker compose logs --tail=100 backend db`. After changing `API_BASE_URL`, rebuild the web app with `docker compose up -d --build frontend`.
+
+Stop the stack with `docker compose down`. Docker retains the `postgres-data` and `backend-uploads` volumes.
+
+> [!WARNING]
+> Adding `-v` to `docker compose down` deletes the named volumes, including database records and uploaded files. Back up both before any reset.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Client[Browser] --> Proxy[Nginx]
+    Proxy -->|/| Web[Flutter web]
+    Proxy -->|/api/| API[FastAPI + Uvicorn]
+    API -->|SQLAlchemy| DB[(PostgreSQL 16)]
+    API --> Files[Upload volume]
+```
+
+The browser uses the same origin for the app and API. Nginx strips the `/api` prefix before forwarding requests to FastAPI. For example, `/api/ready` reaches FastAPI’s `/ready` handler.
+
+| Component | Where to look |
+| --- | --- |
+| Flutter and Dart | [App entry point](frontend/lib/main.dart) · [Screens](frontend/lib/screens/) · [API client](frontend/lib/services/api_service.dart) · [URL configuration](frontend/lib/config/app_config.dart) |
+| FastAPI and Python | [Application](backend/app/main.py) · [Routes](backend/app/routers/) · [Request and response schemas](backend/app/schemas.py) |
+| Data and configuration | [Models](backend/app/models.py) · [Database](backend/app/core/database.py) · [Settings](backend/app/core/config.py) |
+| Infrastructure | [Local Compose](docker-compose.yml) · [Azure Compose](docker-compose.azure.yml) · [Terraform](terraform/main.tf) · [Deployment script](scripts/deploy.sh) |
+
+## API reference
+
+Use the paths below when calling FastAPI directly. Add `/api` when calling through Nginx. Protected requests require the header `Authorization: Bearer <token>`.
+
+| Purpose | Routes |
+| --- | --- |
+| Liveness and database readiness | `GET /health`, `GET /ready` |
+| Accounts and sessions | `POST /auth/signup`, `POST /auth/login`, `GET /auth/me`, `POST /auth/logout` |
+| Bamboo batches and product listings | `/batches`, `/projects`, `/projects/catalog` |
+| Orders, requests, and handovers | `/orders`, `/order-requests`, `/custom-order-requests` |
+| Profiles and activity | `/users`, `/dashboard`, `/notifications` |
+| Images | `POST /uploads/images`, `GET /static/uploads/{filename}` |
+
+See the [local API documentation](http://localhost:8000/docs) for request bodies, response schemas, and available operations.
+
+## Development without Docker
+
+Use this setup for hot reload. Install Python 3.12, PostgreSQL 16, and a Flutter SDK with Dart 3.8 or later in the 3.x series. Start each terminal at the repository root.
+
+### Backend
+
+Create a local PostgreSQL database and user. In the first PowerShell terminal, prepare the Python environment.
 
 ```powershell
 cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Create `backend/.env` from `backend/.env.example` and set real local values:
-
-```env
-DATABASE_URL=postgresql://user:password@localhost:5432/bambootrace
-JWT_SECRET_KEY=change-this-to-a-long-random-development-secret
-JWT_ALGORITHM=HS256
-APP_ENV=development
-ALLOWED_ORIGINS=http://localhost:3000,http://localhost:8080
-ALLOWED_ORIGIN_REGEX=^https?://(localhost|127\.0\.0\.1)(:\d+)?$
-RUN_DB_STARTUP_TASKS=true
-```
-
-Run the backend directly with Python/Uvicorn:
+In `backend/.env`, set `DATABASE_URL` to your local database using `localhost` as the host. Set a private `JWT_SECRET_KEY`, use `APP_ENV=development`, and enable `RUN_DB_STARTUP_TASKS=true`.
 
 ```powershell
-python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Health check:
+### Frontend
 
-```text
-GET http://localhost:8000/health
-```
-
-## Frontend Setup
-
-From the repository root:
+In a second PowerShell terminal, launch Flutter in Chrome with the local API URL.
 
 ```powershell
 cd frontend
 flutter pub get
-flutter run --dart-define=API_BASE_URL=http://localhost:8000
+flutter run -d chrome --web-port=8080 --dart-define=API_BASE_URL=http://localhost:8000
 ```
-
-For production Flutter builds, provide a deployed HTTPS API URL:
-
-```powershell
-flutter build web --dart-define=API_BASE_URL=https://your-api.example.com
-```
-
-Production builds must not use localhost. `frontend/lib/config/app_config.dart` validates this.
-
-## Docker Setup
-
-The repository includes production-oriented Docker assets for PostgreSQL, the FastAPI API, and the Flutter web frontend. It is recommended to use Docker for local development testing and production deployments.
-
-### 1. Environment Configuration
-
-Create a root `.env` file from the checked-in example. This file will be ignored by Git to keep your secrets safe.
-
-```bash
-cp .env.example .env
-```
-
-**For Production:** Update at least these values before building images:
-
-```env
-POSTGRES_PASSWORD=replace-with-a-strong-database-password
-DATABASE_URL=postgresql://bambootrace:replace-with-a-strong-database-password@db:5432/bambootrace
-JWT_SECRET_KEY=replace-with-at-least-32-random-characters
-API_BASE_URL=https://api.your-domain.example
-ALLOWED_ORIGINS=https://your-frontend-domain.example
-APP_ENV=production
-ALLOWED_ORIGIN_REGEX=
-RUN_DB_STARTUP_TASKS=false  # Set to true only on first run to create schemas
-```
-
-### 2. Starting the Stack
-
-Start the full stack in detached mode (background):
-
-```bash
-docker compose up --build -d
-```
-
-*(Tip: If this is your first time or you want to see real-time logs from all services, omit the `-d` flag: `docker compose up --build`)*
-
-### 3. Accessing the Application
-
-Default published ports:
-
-- **Frontend App**: [http://localhost:8080](http://localhost:8080)
-- **Backend API Docs**: [http://localhost:8000/docs](http://localhost:8000/docs)
-- **PostgreSQL Database**: `localhost:5432`
-
-### 4. Useful Docker Commands
-
-**Checking Status & Logs:**
-```bash
-docker compose ps                 # View running containers and health status
-docker compose logs -f            # Tail logs for all services
-docker compose logs -f backend    # Tail logs for just the backend API
-curl http://localhost:8000/health # Check backend health endpoint
-```
-
-**Rebuilding & Updating:**
-```bash
-# Rebuild a specific service after making code changes (e.g., frontend)
-docker compose up -d --build frontend
-
-# Restart a service without rebuilding
-docker compose restart backend
-```
-
-**Database & Volumes:**
-Persistent Docker volumes are automatically created for PostgreSQL data and backend uploads.
-- `postgres-data` -> PostgreSQL database files
-- `backend-uploads` -> `/app/static/uploads`
-
-```bash
-# Execute a command inside the running backend container (e.g., run tests)
-docker compose exec backend python -m pytest
-
-# Stop all services safely
-docker compose down
-
-# WARNING: Stop all services AND completely wipe database/upload data
-docker compose down -v
-```
-
-### Azure VM deployment
-
-See [DEPLOYMENT.md](DEPLOYMENT.md) for Terraform deployment of the three
-services on an existing VM, including database and backup requirements.
-
-### Docker Production Notes
-
-- The backend image runs as a non-root user and exposes `/health` for container health checks.
-- The frontend image is a multi-stage Flutter web build served by non-root nginx on port `8080`.
-- `API_BASE_URL` is compiled into the Flutter web build. Rebuild the frontend image when the API URL changes.
-- Azure web builds use `/api` on the current HTTPS origin. For native releases supply a full HTTPS API URL.
-- Put TLS termination in front of the containers with your platform load balancer or reverse proxy.
-- Do not use the placeholder secrets from `.env.example` in production.
-
-## API Overview
-
-Authentication endpoints:
-
-- `POST /auth/signup`
-- `POST /auth/login`
-- `POST /auth/logout`
-- `GET /auth/me`
-
-Core endpoints are grouped by router:
-
-- `/batches` - bamboo batch management
-- `/projects` - artisan product/project listings
-- `/orders` - product/material orders and handover OTP flow
-- `/order-requests` - order request workflow
-- `/custom-order-requests` - made-to-order request workflow
-- `/dashboard` - role dashboard counts
-- `/notifications` - notifications
-- `/users` - profile/user data
-- `/uploads` - upload handling
-- `/static/uploads/...` - static uploaded files
-
-Most application endpoints require an `Authorization: Bearer <jwt>` header after login/signup.
-
-## Environment And Security Notes
-
-- `.env` and `.env.*` are ignored by Git.
-- Do not commit real secrets.
-- Production requires a strong `JWT_SECRET_KEY`.
-- Production CORS must allow exactly one deployed HTTPS frontend origin.
-- `ALLOWED_ORIGIN_REGEX` must be empty in production.
-- `RUN_DB_STARTUP_TASKS=false` is required in production.
-- Uploaded files are served from `backend/static/uploads`.
 
 ## Testing
 
-Backend targeted tests:
+Run backend checks from `backend/` with the virtual environment active and a development configuration.
 
 ```powershell
-cd backend
-python -m pytest tests/test_order_requests.py -q -p no:cacheprovider
+python -m pip install pytest httpx
+python -m pytest -q
 ```
 
-Full backend tests:
+Run frontend checks from `frontend/`.
 
 ```powershell
-cd backend
-python -m pytest -q -p no:cacheprovider
-```
-
-Frontend checks, when allowed:
-
-```powershell
-cd frontend
 flutter analyze
 flutter test
+flutter build web --release --dart-define=API_BASE_URL=/api
 ```
 
-## Deployment Notes
-
-See [DEPLOYMENT.md](DEPLOYMENT.md) for the release checklist, Docker commands, required production environment variables, and smoke-test steps.
-
-Backend deployment should run the FastAPI app with Uvicorn or a production ASGI server setup. Example process command:
+Run deployment checks from the repository root.
 
 ```powershell
-python -m uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}
+python -m unittest discover -s scripts
+terraform -chdir=terraform init -backend=false
+terraform -chdir=terraform validate
 ```
 
-Set production environment variables in the deployment platform, not in committed files.
+## Azure deployment
 
+The [deployment guide](DEPLOYMENT.md) covers SSH access, backups, low-memory builds, Terraform, and rollback on an existing Azure VM. Each apply deploys the latest pushed `main` revision and recreates the three containers. Plan for a brief interruption.
 
+- Use the [HTTPS hostname](https://bambootrace.indiasouthcentral.cloudapp.azure.com/) because the certificate covers the DNS name only.
+- Configure one HTTPS origin and leave `ALLOWED_ORIGIN_REGEX` empty. Production requires `RUN_DB_STARTUP_TASKS=false`.
+- Check [API liveness](https://bambootrace.indiasouthcentral.cloudapp.azure.com/api/health) and [database readiness](https://bambootrace.indiasouthcentral.cloudapp.azure.com/api/ready) after deployment.
