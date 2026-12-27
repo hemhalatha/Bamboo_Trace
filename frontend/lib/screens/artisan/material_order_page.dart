@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../config/bamboo_types.dart';
 import '../../services/api_service.dart';
+import '../../utils/batch_price.dart';
 import '../../utils/error_messages.dart';
 import '../../utils/profile_completion_guard.dart';
 import '../../widgets/remote_image.dart';
@@ -109,6 +110,8 @@ class _MaterialOrderPageState extends State<MaterialOrderPage> {
                         Text('Farmer: $farmerName'),
                         Text('Location: $farmerLocation'),
                         Text('Available: $quantity $unit'),
+                        if (widget.batch['price'] case final num price)
+                          Text(batchUnitPrice(price, unit)),
                       ],
                     ),
                   ),

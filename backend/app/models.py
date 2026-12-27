@@ -106,7 +106,10 @@ class Batch(Base):
         String(36), primary_key=True, default=lambda: str(uuid.uuid4())
     )
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
-    batch_id: Mapped[str] = mapped_column(String(80))
+    # Short display code only. Orders and traceability use the full primary key.
+    batch_id: Mapped[str] = mapped_column(
+        String(80), default=lambda: f"BT-{uuid.uuid4().hex[:12].upper()}"
+    )
     type: Mapped[str] = mapped_column(String(80))
     quantity: Mapped[int] = mapped_column(Integer)
     quantity_available: Mapped[int] = mapped_column(Integer, default=0)

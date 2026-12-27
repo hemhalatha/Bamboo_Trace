@@ -141,7 +141,6 @@ class TokenResponse(BaseModel):
 
 
 class BatchCreate(BaseModel):
-    batch_id: str = Field(alias="batchId", min_length=1, max_length=80)
     type: str = Field(min_length=1, max_length=80)
     quantity: int | None = Field(default=None, ge=0)
     quantity_available: int | None = Field(default=None, alias="quantityAvailable", ge=0)

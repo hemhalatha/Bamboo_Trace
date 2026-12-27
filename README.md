@@ -101,6 +101,8 @@ Use the paths below when calling FastAPI directly. Add `/api` when calling throu
 
 See the [local API documentation](http://localhost:8000/docs) for request bodies, response schemas, and available operations.
 
+When creating a batch with `POST /batches`, omit `batchId`. The server generates a display code such as `BT-A13D4F082C91` and ignores codes submitted by older clients. Use the full `id` from the response when linking orders to a batch.
+
 ## Development without Docker
 
 Use this setup for hot reload. Install Python 3.12, PostgreSQL 16, and a Flutter SDK with Dart 3.8 or later in the 3.x series. Start each terminal at the repository root.

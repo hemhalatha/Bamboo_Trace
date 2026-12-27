@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../config/bamboo_types.dart';
 import '../../services/api_service.dart';
+import '../../utils/batch_price.dart';
 import '../../utils/error_messages.dart';
 import '../../widgets/remote_image.dart';
 import 'material_order_page.dart';
@@ -96,6 +97,8 @@ class _MaterialMarketTabState extends State<MaterialMarketTab> {
                             ),
                             SizedBox(height: 8),
                             Text('Farmer: ${batch['farmerName'] ?? 'Unknown'}'),
+                            if (batch['price'] case final num price)
+                              Text(batchUnitPrice(price, unit)),
                             Text(
                               'Location: ${batch['farmerLocation'] ?? batch['location'] ?? 'Not specified'}',
                             ),

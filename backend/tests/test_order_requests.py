@@ -1193,6 +1193,21 @@ def test_existing_upcoming_batch_with_past_date_still_serializes() -> None:
     assert any(batch["id"] == batch_id for batch in catalog_response.json())
 
 
+def test_batch_codes_are_generated_even_for_legacy_clients() -> None:
+    _, headers = signup("farmer")
+    payload = {"type": "Balcooa Bamboo", "quantityAvailable": 5, "location": "Coorg"}
+    codes = set()
+    for extra in ({}, {"batchId": "manual", "batch_id": "manual"}):
+        response = client.post("/batches", headers=headers, json={**payload, **extra})
+        assert response.status_code == 201
+        code = response.json()["batchId"]
+        assert code.startswith("BT-") and len(code) == 15
+        codes.add(code)
+    assert len(codes) == 2
+    listings = client.get("/batches", headers=headers).json()
+    assert {listing["batchId"] for listing in listings} == codes
+
+
 def test_farmer_can_create_available_and_upcoming_batches_visible_to_artisan() -> None:
     _, artisan_headers = signup("artisan")
     _, farmer_headers = signup("farmer")

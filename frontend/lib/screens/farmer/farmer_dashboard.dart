@@ -6,11 +6,12 @@ import '../common/profile_tab.dart';
 import '../common/notification_icon_button.dart';
 import '../common/order_requests_tab.dart';
 import '../common/role_orders_tab.dart';
-import 'add_batch_page.dart';
 
 class FarmerDashboard extends StatefulWidget {
+  const FarmerDashboard({super.key});
+
   @override
-  _FarmerDashboardState createState() => _FarmerDashboardState();
+  State<FarmerDashboard> createState() => _FarmerDashboardState();
 }
 
 class _FarmerDashboardState extends State<FarmerDashboard> {
@@ -26,8 +27,8 @@ class _FarmerDashboardState extends State<FarmerDashboard> {
         onOpenOrders: () => _openTab(2),
         onOpenBatches: () => _openTab(3),
       ),
-      OrderRequestsTab(title: 'Material Requests'),
-      RoleOrdersTab(title: 'Material Orders'),
+      const OrderRequestsTab(title: 'Material Requests'),
+      const RoleOrdersTab(title: 'Material Orders'),
       FarmerBatchesTab(),
       ProfileTab(),
     ];
@@ -41,8 +42,8 @@ class _FarmerDashboardState extends State<FarmerDashboard> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Farmer Dashboard'),
-        actions: [NotificationIconButton()],
+        title: const Text('Farmer Dashboard'),
+        actions: const [NotificationIconButton()],
       ),
       body: _pages[_currentIndex],
       bottomNavigationBar: BottomNavigationBar(
@@ -66,17 +67,6 @@ class _FarmerDashboardState extends State<FarmerDashboard> {
           BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Profile'),
         ],
       ),
-      floatingActionButton: _currentIndex == 3
-          ? FloatingActionButton(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => AddBatchPage()),
-                );
-              },
-              child: Icon(Icons.add),
-            )
-          : null,
     );
   }
 }

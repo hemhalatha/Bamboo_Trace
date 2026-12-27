@@ -10,13 +10,14 @@ import '../../utils/profile_completion_guard.dart';
 import '../../widgets/image_picker_field.dart';
 
 class AddBatchPage extends StatefulWidget {
+  const AddBatchPage({super.key});
+
   @override
-  _AddBatchPageState createState() => _AddBatchPageState();
+  State<AddBatchPage> createState() => _AddBatchPageState();
 }
 
 class _AddBatchPageState extends State<AddBatchPage> {
   final _formKey = GlobalKey<FormState>();
-  final _batchIdController = TextEditingController();
   final _quantityController = TextEditingController();
   final _quantityUnitController = TextEditingController(text: 'kg');
   final _priceController = TextEditingController();
@@ -32,6 +33,12 @@ class _AddBatchPageState extends State<AddBatchPage> {
   DateTime? _expectedHarvestDate;
   XFile? _selectedImage;
   Uint8List? _selectedImageBytes;
+
+  double? _parsePrice(String text) {
+    final price = double.tryParse(text.trim());
+    if (price == null || !price.isFinite || price < 0) return null;
+    return price;
+  }
 
   String _formatDisplayDate(DateTime date) {
     final day = date.day.toString().padLeft(2, '0');
@@ -56,7 +63,7 @@ class _AddBatchPageState extends State<AddBatchPage> {
       firstDate: tomorrow,
       lastDate: DateTime(DateTime.now().year + 5),
     );
-    if (selectedDate != null) {
+    if (mounted && selectedDate != null) {
       onPicked(selectedDate);
     }
   }
@@ -77,7 +84,6 @@ class _AddBatchPageState extends State<AddBatchPage> {
 
   @override
   void dispose() {
-    _batchIdController.dispose();
     _quantityController.dispose();
     _quantityUnitController.dispose();
     _priceController.dispose();
@@ -93,15 +99,15 @@ class _AddBatchPageState extends State<AddBatchPage> {
       context,
       message: 'Please complete your profile before listing batches.',
     );
-    if (!profileComplete) return;
+    if (!mounted || !profileComplete) return;
 
     setState(() => _isSaving = true);
     try {
       final imageUrl = _selectedImage == null
           ? null
           : await apiService.uploadImage(_selectedImage!);
-      await apiService.addBatch({
-        'batchId': _batchIdController.text.trim(),
+      if (!mounted) return;
+      final batch = await apiService.addBatch({
         'quantityAvailable': int.parse(_quantityController.text.trim()),
         'quantityUnit': _quantityUnitController.text.trim(),
         'location': _locationController.text.trim(),
@@ -117,13 +123,14 @@ class _AddBatchPageState extends State<AddBatchPage> {
           'expectedHarvestDate': _formatApiDate(_expectedHarvestDate!),
       });
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Batch added successfully')));
-      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Batch ${batch['batchId']} added')),
+      );
+      Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
       if (await handleProfileRequired(context, e)) return;
+      if (!mounted) return;
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(friendlyErrorMessage(e))));
@@ -134,72 +141,87 @@ class _AddBatchPageState extends State<AddBatchPage> {
 
   @override
   Widget build(BuildContext context) {
+    final unit = _quantityUnitController.text.trim();
+    final quantity = int.tryParse(_quantityController.text.trim());
+    final price = _parsePrice(_priceController.text);
+    final total = quantity != null && quantity > 0 && price != null
+        ? price * quantity
+        : null;
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Add Batch'),
-        backgroundColor: Colors.green[700],
-      ),
+      appBar: AppBar(title: const Text('Add Batch')),
       body: Padding(
-        padding: EdgeInsets.all(16),
+        padding: const EdgeInsets.all(16),
         child: Form(
           key: _formKey,
           child: ListView(
             children: [
-              TextFormField(
-                controller: _batchIdController,
-                decoration: InputDecoration(
-                  labelText: 'Batch ID',
-                  border: OutlineInputBorder(),
-                ),
-                validator: (value) => value == null || value.isEmpty
-                    ? 'Batch ID is required'
-                    : null,
-              ),
-              SizedBox(height: 16),
+              const Text('A batch ID will be assigned when you save.'),
+              const SizedBox(height: 16),
               TextFormField(
                 controller: _quantityController,
-                decoration: InputDecoration(
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
                   labelText: 'Quantity available',
                   border: OutlineInputBorder(),
                 ),
                 keyboardType: TextInputType.number,
                 validator: (value) {
-                  if (value == null || value.isEmpty)
+                  if (value == null || value.isEmpty) {
                     return 'Quantity is required';
-                  if (int.tryParse(value) == null)
+                  }
+                  if (int.tryParse(value) == null) {
                     return 'Enter a valid number';
+                  }
                   return null;
                 },
               ),
-              SizedBox(height: 16),
+              const SizedBox(height: 16),
               TextFormField(
                 controller: _quantityUnitController,
-                decoration: InputDecoration(
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
                   labelText: 'Quantity unit',
                   border: OutlineInputBorder(),
                 ),
-                validator: (value) =>
-                    value == null || value.isEmpty ? 'Unit is required' : null,
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Unit is required'
+                    : null,
               ),
-              SizedBox(height: 16),
+              const SizedBox(height: 16),
               TextFormField(
                 controller: _priceController,
+                onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
-                  labelText: 'Price (optional)',
-                  border: OutlineInputBorder(),
+                  labelText: 'Price per ${unit.isEmpty ? 'unit' : unit} (₹)',
+                  helperText:
+                      'Optional. Enter the price for 1 ${unit.isEmpty ? 'unit' : unit}.',
+                  helperMaxLines: 2,
+                  border: const OutlineInputBorder(),
                 ),
-                keyboardType: TextInputType.number,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 validator: (value) {
-                  if (value == null || value.isEmpty) return null;
-                  if (double.tryParse(value) == null)
-                    return 'Enter a valid price';
+                  if (value == null || value.trim().isEmpty) return null;
+                  if (_parsePrice(value) == null) {
+                    return 'Enter a price of zero or more';
+                  }
                   return null;
                 },
               ),
-              SizedBox(height: 16),
+              if (total != null && total.isFinite && unit.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Batch total: ₹${total.toStringAsFixed(2)}',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+              const SizedBox(height: 16),
               DropdownButtonFormField<String>(
-                value: _selectedType,
-                decoration: InputDecoration(
+                initialValue: _selectedType,
+                isExpanded: true,
+                decoration: const InputDecoration(
                   labelText: 'Bamboo type',
                   border: OutlineInputBorder(),
                 ),
@@ -211,9 +233,10 @@ class _AddBatchPageState extends State<AddBatchPage> {
                     .toList(),
                 onChanged: (val) => setState(() => _selectedType = val!),
               ),
-              SizedBox(height: 16),
+              const SizedBox(height: 16),
               ImagePickerField(
                 label: 'Batch image',
+                previewMaxWidth: 192,
                 imageBytes: _selectedImageBytes,
                 isBusy: _isSaving,
                 onPick: _pickImage,
@@ -222,7 +245,7 @@ class _AddBatchPageState extends State<AddBatchPage> {
                   _selectedImageBytes = null;
                 }),
               ),
-              SizedBox(height: 16),
+              const SizedBox(height: 16),
               SwitchListTile(
                 value: _availableNow,
                 onChanged: (value) => setState(() {
@@ -234,7 +257,7 @@ class _AddBatchPageState extends State<AddBatchPage> {
                     _expectedHarvestDateController.clear();
                   }
                 }),
-                title: Text('Available now'),
+                title: const Text('Available now'),
                 subtitle: Text(
                   _availableNow
                       ? 'Artisans can buy immediately'
@@ -242,15 +265,15 @@ class _AddBatchPageState extends State<AddBatchPage> {
                 ),
               ),
               if (!_availableNow) ...[
-                SizedBox(height: 16),
+                const SizedBox(height: 16),
                 TextFormField(
                   controller: _availableFromDateController,
                   decoration: InputDecoration(
                     labelText: 'Available from date (optional)',
                     hintText: 'dd-MM-yyyy',
-                    border: OutlineInputBorder(),
+                    border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
-                      icon: Icon(Icons.calendar_today),
+                      icon: const Icon(Icons.calendar_today),
                       onPressed: () => _pickDate(
                         initialDate: _availableFromDate,
                         onPicked: (date) => setState(() {
@@ -272,15 +295,15 @@ class _AddBatchPageState extends State<AddBatchPage> {
                     }),
                   ),
                 ),
-                SizedBox(height: 16),
+                const SizedBox(height: 16),
                 TextFormField(
                   controller: _expectedHarvestDateController,
                   decoration: InputDecoration(
                     labelText: 'Expected harvest date',
                     hintText: 'dd-MM-yyyy',
-                    border: OutlineInputBorder(),
+                    border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
-                      icon: Icon(Icons.calendar_today),
+                      icon: const Icon(Icons.calendar_today),
                       onPressed: () => _pickDate(
                         initialDate: _expectedHarvestDate,
                         onPicked: (date) => setState(() {
@@ -311,10 +334,10 @@ class _AddBatchPageState extends State<AddBatchPage> {
                   },
                 ),
               ],
-              SizedBox(height: 16),
+              const SizedBox(height: 16),
               TextFormField(
                 controller: _locationController,
-                decoration: InputDecoration(
+                decoration: const InputDecoration(
                   labelText: 'Location',
                   border: OutlineInputBorder(),
                 ),
@@ -322,15 +345,12 @@ class _AddBatchPageState extends State<AddBatchPage> {
                     ? 'Location is required'
                     : null,
               ),
-              SizedBox(height: 30),
+              const SizedBox(height: 30),
               SizedBox(
                 width: double.infinity,
                 height: 48,
-                child: ElevatedButton(
+                child: FilledButton(
                   onPressed: _isSaving ? null : _saveBatch,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.green[700],
-                  ),
                   child: Text(_isSaving ? 'Adding...' : 'Add Batch'),
                 ),
               ),
